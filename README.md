@@ -1,3 +1,7 @@
+# MEMA AI DJ 0.4.0 — Creative Wordplay Lab
+
+This milestone adds automatic synchronized-lyrics lookup, lyric-line wordplay matching, a manual B cue audition, and controlled 2–4 repeat phrase experimentation on Deck A. See `WORDPLAY_LAB_GUIDE.md` for use and limitations.
+
 # MEMA AI DJ — Creative Engine Milestone 0.3.0
 
 Offline-first Windows desktop DJ workstation using Tauri 2, React, TypeScript and the Web Audio API. Local files are analyzed on the computer. No account, paid API, cloud upload, or API key is required.
@@ -57,3 +61,8 @@ npm run tauri -- build
 ```
 
 GitHub Actions builds the Windows installers. Preserve the `.github` folder when replacing project files in the repository.
+
+
+## Automatic synced lyrics
+
+After importing a song, MEMA automatically searches LRCLIB for matching synchronized lyrics in the background. No `.lrc` upload is required. For best results, name files `Artist - Track Title.mp3`; MEMA checks the recording duration before accepting a match and avoids ambiguous matches. Only filename-derived song metadata and duration are sent to LRCLIB; audio stays on your computer. Internet is needed for lyric lookup, but not for local playback. See `LYRICS_GUIDE.md`.
