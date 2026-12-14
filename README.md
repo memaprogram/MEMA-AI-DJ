@@ -1,54 +1,38 @@
-# MEMA AI DJ 0.4.0 — Creative Wordplay Lab
+# MEMA AI DJ 0.5.0 — Performance Pads & Persistent Library
 
-This milestone adds automatic synchronized-lyrics lookup, lyric-line wordplay matching, a manual B cue audition, and controlled 2–4 repeat phrase experimentation on Deck A. See `WORDPLAY_LAB_GUIDE.md` for use and limitations.
+Offline-first Windows desktop DJ workstation using Tauri 2, React, TypeScript and the Web Audio API.
 
-# MEMA AI DJ — Creative Engine Milestone 0.3.0
+## New in 0.5.0
 
-Offline-first Windows desktop DJ workstation using Tauri 2, React, TypeScript and the Web Audio API. Local files are analyzed on the computer. No account, paid API, cloud upload, or API key is required.
+- **Persistent local music library:** imported audio files and analysis metadata are stored in the app's IndexedDB database. The library is restored after the app closes and reopens.
+- **More than two library tracks:** there is no longer a fixed 180 MB decoded-audio library cap. Audio files remain compressed in local storage; MEMA decodes tracks when they are loaded onto Deck A or Deck B. This is still subject to available disk space and WebView storage quota.
+- **Lower RAM use:** only the two active decks need decoded PCM audio. Import analysis decodes one file at a time and releases the temporary buffer afterward.
+- **Session restore:** MEMA remembers the selected track on each deck, approximate playhead positions, crossfader and master level.
+- **Performance pads:** each deck has 1-, 2-, 4- and 8-beat loop-roll pads. A tap repeats the selected beat segment four times, then resumes the original track at its expected continuation point. Pads require a playing deck and an estimated BPM grid.
 
-## What's included
+## Existing features
 
-### Smart Blend
-- Deck A is not intentionally restarted when a blend is triggered; an already-playing A deck continues from its live playhead.
-- Deck B receives a phrase-based cue selected from its analyzed energy profile, away from the opening and final portions when the track length permits.
-- The engine estimates tempo and waits for the next estimated 16-beat phrase boundary on A (with an eight-second maximum wait).
-- If tempo estimates are compatible, B's playback rate is adjusted within a conservative range. This changes pitch as well as tempo; pitch-preserving time-stretch is not implemented yet.
-- The transition uses an equal-power gain curve.
+- Two independent playback decks with waveform, transport, EQ, pitch and crossfader.
+- Local BPM/energy analysis and phrase-based cue suggestions.
+- Optional automatic LRCLIB synchronized-lyrics lookup; audio itself is never uploaded.
+- Timestamped lyric wordplay matching and phrase repetition experiments.
 
-### Creative DJ — first wordplay foundation
-- Supports timestamped `.lrc` lyric files. Import the audio tracks first, then import matching `.lrc` files. The lyric filename must match the audio filename (for example `Track One.mp3` and `Track One.lrc`).
-- In Creative DJ mode, MEMA checks A's upcoming timestamped lyric lines against B's lyrics for shared, meaningful words.
-- If it finds a match, it selects a phrase-aligned entry cue shortly before B's matching lyric and displays the shared word(s) in the transition status.
-- If no suitable lyric match exists, Creative DJ falls back to the energy-lift cue.
-- Creative DJ also adds a progressive bass handoff: B enters with reduced bass while A remains present, then B's bass comes up as A's bass is reduced. A subtle high-frequency lift is applied to B during the transition.
+## Important limitations
 
-This is a real timestamped-lyric matching feature, but it is not semantic AI: it matches exact meaningful words, not concepts or synonyms. Lyric timing and transcription accuracy depend on the `.lrc` file supplied. It does not yet recognize lyrics directly from audio or isolate vocals.
+- Loop-roll timing uses the estimated BPM and beat offset. Beat grids are approximate and should be checked by ear.
+- The current pads are software loop-roll triggers, not hardware MIDI/HID controller integration.
+- The current playback engine remains Web Audio in the Tauri webview, not a dedicated Rust low-latency streaming engine.
+- No vocal isolation, word-level vocal slicing, semantic lyric understanding, or pitch-preserving time-stretch is implemented.
+- Session restore remembers deck selection and approximate playhead position; it does not restore active playback, a live loop, or the exact audio-clock state.
+- Browser/WebView IndexedDB storage can be cleared by the user or operating system, and available capacity depends on disk/storage quotas. Keep backups of original music files.
 
-## Lightweight offline analysis
+## Online vs offline
 
-- 25 ms energy frames and low/mid/high frequency-band energy estimates.
-- A lightweight onset/energy autocorrelation tempo estimate, with a confidence score.
-- Phrase-boundary and entry-point estimates.
-- Analysis is local and does not require a GPU or online service.
-
-## Memory protection
-
-Decoded audio takes substantially more memory than compressed MP3 files. The session library enforces a 180 MB decoded-PCM ceiling to reduce the chance of exhausting RAM on low-memory computers. Tracks that exceed the remaining budget are skipped with a notice. This is a safeguard, not true streaming playback.
-
-## What is not implemented yet
-
-- Automatic speech recognition / lyric transcription from the audio itself.
-- Vocal/instrumental separation or isolated vocal stems.
-- Semantic wordplay (synonyms, meaning, rhyme/cadence intelligence beyond exact shared words).
-- Reliable musical-key detection or harmonic mixing.
-- Pitch-preserving time-stretch.
-- Full phrase/downbeat detection; beat and phrase grids are estimates.
-- A Rust real-time streaming audio engine; playback still uses Web Audio inside the Tauri webview.
-- Persistent library storage; imported tracks and lyrics are session-only.
+Normal playback, local analysis, EQ, loop rolls, and saved-library access work locally without internet. Internet is used only for optional LRCLIB lyric lookup. If offline, lyrics lookup may fail, but local DJ functions remain available.
 
 ## Hardware notes
 
-A GTX 970 with 4 GB VRAM is not a guarantee that modern vocal-separation models will run well. The current analysis is CPU-based and lightweight. With 4 GB system RAM, do not run large separation models or load a large collection of long decoded tracks at once. An 8 GB RAM upgrade would make later local audio-analysis stages more practical; 16 GB is preferable but not required for this milestone.
+The current approach avoids keeping the whole music library decoded in RAM, which is better suited to a 4 GB system. Only the active two deck buffers are decoded. Very long or high-resolution tracks can still consume substantial memory when loaded. A RAM upgrade to 8 GB or more is recommended for smoother use.
 
 ## Build on Windows
 
@@ -61,8 +45,3 @@ npm run tauri -- build
 ```
 
 GitHub Actions builds the Windows installers. Preserve the `.github` folder when replacing project files in the repository.
-
-
-## Automatic synced lyrics
-
-After importing a song, MEMA automatically searches LRCLIB for matching synchronized lyrics in the background. No `.lrc` upload is required. For best results, name files `Artist - Track Title.mp3`; MEMA checks the recording duration before accepting a match and avoids ambiguous matches. Only filename-derived song metadata and duration are sent to LRCLIB; audio stays on your computer. Internet is needed for lyric lookup, but not for local playback. See `LYRICS_GUIDE.md`.
