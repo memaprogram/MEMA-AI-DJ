@@ -27,7 +27,42 @@ export default function App() {
   function load(id: "A" | "B", trackId: string) { const t = tracks.find(x => x.id === trackId); if (!t) return; halt(id, false); (id === "A" ? setA : setB)({ ...empty(), track: t }); setNotice(`Loaded ${t.name} on Deck ${id}.`); }
   async function importFiles(files: FileList | null) { if (!files?.length) return; const accepted = Array.from(files).filter(f => f.type.startsWith("audio/") || /\.(mp3|wav|flac|m4a|aac|ogg)$/i.test(f.name)); if (!accepted.length) { setNotice("No supported audio files were selected."); return; } const c = audio(); let ok = 0; for (const file of accepted) { try { const buffer = await c.decodeAudioData(await file.arrayBuffer()); const data = buffer.getChannelData(0), peaks: number[] = [], count = 100, step = Math.max(1, Math.floor(data.length / count)); for (let i = 0; i < count; i++) { let peak = 0; for (let j = i * step; j < Math.min(data.length, (i + 1) * step); j += 4) peak = Math.max(peak, Math.abs(data[j])); peaks.push(peak); } setTracks(old => [...old, { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, ""), file, duration: buffer.duration, buffer, peaks }]); ok++; } catch { setNotice(`Could not decode ${file.name}. Try MP3 or WAV.`); } } setNotice(`${ok} track(s) decoded and added to this session's local library.`); }
   function stopAll() { halt("A", false); halt("B", false); setBusy(false); if (blendFrame.current !== null) cancelAnimationFrame(blendFrame.current); }
-  function blend() { if (!a.track?.buffer || !b.track?.buffer) { setNotice("Load a supported track on both decks before blending."); return; } stopAll(); setCross(0); start("A", 0); window.setTimeout(() => { start("B", 0); setBusy(true); const begun = performance.now(), duration = seconds * 1000; const tick = () => { const p = Math.min(1, (performance.now() - begun) / duration); setCross(p * 100); if (p < 1) blendFrame.current = requestAnimationFrame(tick); else { setBusy(false); halt("A", false); setNotice("Timed equal-power crossfade complete. Beatmatching and phrase detection are not included yet."); } }; blendFrame.current = requestAnimationFrame(tick); setNotice("Timed equal-power crossfade running — this is not AI beatmatching."); }, 250); }
+  function blend() {
+    const deckA = decks.current.A;
+    const deckB = decks.current.B;
+    if (!deckA.track?.buffer || !deckB.track?.buffer) {
+      setNotice("Load a supported track on both decks before blending.");
+      return;
+    }
+    if (blendFrame.current !== null) cancelAnimationFrame(blendFrame.current);
+
+    // Never stop/restart a deck that is already playing. Keep its exact live position.
+    // If a deck is stopped, resume it from its saved playhead/cue position, not 00:00.
+    if (!voices.current.A) start("A", deckA.position);
+    if (!voices.current.B) start("B", deckB.position);
+
+    const from = crossRef.current;
+    const to = 100;
+    const begun = performance.now();
+    const duration = Math.max(1, seconds * 1000);
+    setBusy(true);
+    setNotice(`Transition running: Deck A continues from ${fmt(getPosition("A"))}; Deck B enters from its cue at ${fmt(getPosition("B"))}.`);
+
+    const tick = () => {
+      const progress = Math.min(1, (performance.now() - begun) / duration);
+      setCross(from + (to - from) * progress);
+      if (progress < 1) {
+        blendFrame.current = requestAnimationFrame(tick);
+      } else {
+        blendFrame.current = null;
+        setBusy(false);
+        // Stop A at its current position; leave B playing continuously.
+        halt("A", true);
+        setNotice("Transition complete. Deck B is playing. For a non-intro entry, cue or seek Deck B to the desired section before blending. Automatic BPM/phrase detection is not yet implemented.");
+      }
+    };
+    blendFrame.current = requestAnimationFrame(tick);
+  }
   const filtered = tracks.filter(t => t.name.toLowerCase().includes(search.toLowerCase()));
   const deckUI = (id: "A" | "B", d: Deck) => <section className={`deck panel deck-${id.toLowerCase()}`} key={id}>
     <div className="deck-top"><div><span className="eyebrow">CHANNEL {id === "A" ? "01" : "02"} / PLAYER {id}</span><h2>DECK <em>{id}</em></h2></div><span className={d.playing ? "status on" : "status"}>{d.playing ? "● ON AIR" : "○ STANDBY"}</span></div>
@@ -40,7 +75,7 @@ export default function App() {
   return <main className="app-shell"><header className="topbar"><div className="brand"><div className="brand-mark">M<span>•</span></div><div><strong>MEMA <em>AI DJ</em></strong><small>DESKTOP PERFORMANCE SYSTEM</small></div></div><div className="top-meta"><span><i/> LOCAL SESSION</span><span>{tracks.length.toString().padStart(2, "0")} TRACKS</span></div><label className="import-button">＋ IMPORT MUSIC<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg" multiple onChange={e => void importFiles(e.target.files)}/></label></header>
     <div className="workspace"><div className="page-heading"><div><span className="eyebrow">TWO DECK DIGITAL DJ SYSTEM</span><h1>PERFORMANCE <em>DECKS</em></h1><p>Local playback · Independent transport · Real-time EQ · Manual mixing</p></div><div className="session-pill"><i/> OFFLINE SESSION</div></div>
       <div className="decks-grid">{deckUI("A", a)}{deckUI("B", b)}</div>
-      <section className="mixer panel"><div className="mixer-head"><div><span className="eyebrow">MASTER CONTROL</span><h2>THE <em>MIXER</em></h2></div><label className="master-control">MASTER OUTPUT <b>{Math.round(master * 100)}%</b><input type="range" min="0" max="1" step=".01" value={master} onChange={e => setMaster(+e.target.value)}/></label></div><div className="mixer-body"><div className="channel-meter"><span>CH A</span><div><i style={{ height: `${a.playing ? 68 : 8}%` }}/></div><small>{a.playing ? "SIGNAL" : "IDLE"}</small></div><div className="crossfader"><div className="cross-label"><span>DECK A</span><b>クロスフェーダー / CROSSFADER</b><span>DECK B</span></div><input type="range" min="0" max="100" value={cross} onChange={e => setCross(+e.target.value)}/><div className="cross-marks"><span>A</span><span>CENTER</span><span>B</span></div></div><div className="channel-meter"><span>CH B</span><div><i style={{ height: `${b.playing ? 68 : 8}%` }}/></div><small>{b.playing ? "SIGNAL" : "IDLE"}</small></div></div><div className="blend-strip"><div><b>QUICK TRANSITION</b><small>Timed equal-power crossfade. Intelligent beat / phrase matching is not active in this build.</small></div><label>TIME<select value={seconds} onChange={e => setSeconds(+e.target.value)}><option value="6">6 SEC</option><option value="12">12 SEC</option><option value="20">20 SEC</option><option value="30">30 SEC</option></select></label><button className="blend-button" disabled={busy} onClick={blend}>✦ {busy ? "TRANSITIONING…" : "BLEND NOW"}</button><button className="stop-button" onClick={stopAll}>STOP BOTH</button></div></section>
+      <section className="mixer panel"><div className="mixer-head"><div><span className="eyebrow">MASTER CONTROL</span><h2>THE <em>MIXER</em></h2></div><label className="master-control">MASTER OUTPUT <b>{Math.round(master * 100)}%</b><input type="range" min="0" max="1" step=".01" value={master} onChange={e => setMaster(+e.target.value)}/></label></div><div className="mixer-body"><div className="channel-meter"><span>CH A</span><div><i style={{ height: `${a.playing ? 68 : 8}%` }}/></div><small>{a.playing ? "SIGNAL" : "IDLE"}</small></div><div className="crossfader"><div className="cross-label"><span>DECK A</span><b>クロスフェーダー / CROSSFADER</b><span>DECK B</span></div><input type="range" min="0" max="100" value={cross} onChange={e => setCross(+e.target.value)}/><div className="cross-marks"><span>A</span><span>CENTER</span><span>B</span></div></div><div className="channel-meter"><span>CH B</span><div><i style={{ height: `${b.playing ? 68 : 8}%` }}/></div><small>{b.playing ? "SIGNAL" : "IDLE"}</small></div></div><div className="blend-strip"><div><b>QUICK TRANSITION</b><small>Cue-based crossfade. Decks keep their current playheads; automatic BPM / phrase detection is not active yet.</small></div><label>TIME<select value={seconds} onChange={e => setSeconds(+e.target.value)}><option value="6">6 SEC</option><option value="12">12 SEC</option><option value="20">20 SEC</option><option value="30">30 SEC</option></select></label><button className="blend-button" disabled={busy} onClick={blend}>✦ {busy ? "TRANSITIONING…" : "BLEND NOW"}</button><button className="stop-button" onClick={stopAll}>STOP BOTH</button></div></section>
       <section className="library panel"><div className="library-heading"><div><span className="eyebrow">LOCAL COLLECTION</span><h2>MUSIC <em>LIBRARY</em></h2></div><div className="library-tools"><span>{tracks.length} TRACKS</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search your music…"/></div></div>{!tracks.length ? <div className="empty-library"><div>♫</div><b>Your session is waiting for music.</b><span>Import MP3, WAV, FLAC, M4A, AAC or OGG files. Files stay on this computer.</span></div> : filtered.length ? <div className="track-list">{filtered.map((t, i) => <div className="track-row" key={t.id}><span className="track-index">{String(i + 1).padStart(2, "0")}</span><div className="track-art">♫</div><div className="track-info"><b>{t.name}</b><small>{t.file.name.split(".").pop()?.toUpperCase()} · {fmt(t.duration)}</small></div><button onClick={() => load("A", t.id)}>LOAD A</button><button onClick={() => load("B", t.id)}>LOAD B</button></div>)}</div> : <div className="empty-library">No matching tracks.</div>}</section>
       <footer><span>MEMA AI DJ · DESKTOP MILESTONE 2</span><span>{notice}</span><span>LOCAL AUDIO · NO ACCOUNT · NO API KEY</span></footer>
     </div></main>;
