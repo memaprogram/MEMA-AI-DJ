@@ -1,6 +1,6 @@
 [package]
 name="mema-ai-dj"
-version="0.1.0"
+version="0.3.0"
 description="MEMA AI DJ offline desktop workstation"
 authors=["MEMA AI DJ"]
 edition="2021"
